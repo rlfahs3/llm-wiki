@@ -88,9 +88,12 @@ def add_global_include(vault: Path, first_project: str, added: list, skipped: li
     """
     target = Path.home() / ".claude" / "CLAUDE.md"
 
-    lines = [f"@{vault}/CLAUDE.md", f"@{vault}/_INDEX.md"]
+    # 경로 구분자는 항상 '/' 로 쓴다. Windows 의 '\' 를 그대로 넣으면 @import 파싱에서
+    # 이스케이프로 오해될 수 있다. POSIX 에서는 str() 과 결과가 같으므로 부작용이 없다.
+    base = vault.as_posix()
+    lines = [f"@{base}/CLAUDE.md", f"@{base}/_INDEX.md"]
     if first_project:
-        lines.append(f"@{vault}/wiki/{first_project}/_MOC.md")
+        lines.append(f"@{base}/wiki/{first_project}/_MOC.md")
 
     existing = target.read_text(encoding="utf-8") if target.is_file() else ""
 
