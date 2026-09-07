@@ -1,0 +1,15 @@
+.DS_Store
+Thumbs.db
+desktop.ini
+
+.idea/
+.vscode/
+
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+
+*.log
+*.tmp

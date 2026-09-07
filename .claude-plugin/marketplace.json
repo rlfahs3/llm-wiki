@@ -1,0 +1,17 @@
+{
+  "$schema": "https://raw.githubusercontent.com/anthropics/claude-code/main/plugins/marketplace.schema.json",
+  "name": "llm-wiki",
+  "description": "개인 지식 위키(Obsidian vault)를 sources/log/wiki 3계층 스키마로 운영하기 위한 Claude Code 플러그인 마켓플레이스.",
+  "owner": {
+    "name": "hch16",
+    "url": "https://github.com/rlfahs3/llm-wiki"
+  },
+  "plugins": [
+    {
+      "name": "hch16",
+      "description": "위키 스키마 v3를 강제하는 스킬 4종: init(vault 부트스트랩) / knowledge-ingest(자료 3계층 적재) / ship(배포 → 위키 동기화) / wiki-lint(5축 건강검진).",
+      "category": "productivity",
+      "source": "./plugins/hch16"
+    }
+  ]
+}
