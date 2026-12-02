@@ -2,6 +2,28 @@
 
 이 프로젝트는 [Keep a Changelog](https://keepachangelog.com/) 형식을 따른다.
 
+## [0.2.1] — 2026-11-04
+
+### Added
+
+- **`/hch16:knowledge-ingest` Step 5-1 — 전역 insight 대조.** 적재할 때마다 이번 자료가 기존 insight 를
+  지지하는지(근거 추가) / 조건이 붙는지(조건·반례 추가) / 뒤집는지(`반박` 라벨 새 insight)를 대조하고,
+  보고 포맷에 `대조` 줄을 추가했다. 외부 출처뿐인 주장을 내 경험으로 검증하기 위함.
+
+### Fixed
+
+- **`/hch16:wiki-lint` 깨진 링크 오탐.** `lint_vault.py` 가 `sources/` (전역·프로젝트) 원본과 `.md` 가 아닌
+  첨부(pdf·png·json·xlsx)를 링크 대상 인덱스에 넣지 않아, 실제로 있는 파일을 가리키는 링크를 전부 깨진 링크로
+  보고했다 (실제 vault 기준 937건 중 936건 오탐). 둘 다 검사 대상은 아니지만 링크 대상으로는 인덱싱한다.
+  첨부는 Obsidian 처럼 확장자까지 붙인 이름으로 매칭한다.
+- **동명 파일 검사가 대소문자만 다른 이름을 놓침.** 위키 페이지 `PLUS Workspace MVP 설명회` 와 inbox 의
+  `plus workspace mvp 설명회` 처럼 대소문자만 다른 이름이 링크를 엇갈리게 했는데 두 검사 모두 통과했다 (2026-12-02).
+  - `lint_vault.py` (축 5): 이름을 NFC 정규화 + casefold 로 비교하고, 비교 대상을 위키 페이지끼리에서
+    위키 페이지 ↔ sources·inbox 까지 넓혔다. log/ (프로젝트마다 decisions.md 등, 전체 경로 링크)와
+    `_MOC` 등 진입점은 제외. 위키 페이지가 없는 묶음(sources·inbox 끼리)은 고칠 쪽이 없어 보고하지 않는다.
+  - `check_duplicate_slug.sh`: `find -name`(대소문자 구분) 대신 같은 기준으로 비교한다.
+    python3 실행 오류를 삼키지 않게 해 "중복 있음"이 "OK"로 나오는 일을 막았다.
+
 ## [0.2.0] — 2026-09-07
 
 위키 스키마 **v3** 기준으로 재구성한 첫 공개 버전.

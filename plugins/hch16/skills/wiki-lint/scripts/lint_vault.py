@@ -14,6 +14,7 @@ import json
 import os
 import re
 import sys
+import unicodedata
 from datetime import date, datetime
 from pathlib import Path
 
@@ -152,8 +153,10 @@ def collect_files(vault: Path, skip: set):
 
     - 페이지: wiki/ 아래 일반 문서. schema/stale/고아/중복 검사 대상.
     - 링크 스캔: 페이지 + log/ + 진입점. sources/ 는 불변이라 손댈 수 없으므로 제외한다.
+    - 링크 대상 전용: sources/ (전역·프로젝트) 원본과 .md 가 아닌 첨부(pdf·png·json 등).
+      검사하지 않지만 [[원본]] · [[첨부.pdf]] 링크가 풀리도록 인덱스에 넣는다.
     """
-    pages, link_sources = [], []
+    pages, link_sources, link_targets = [], [], []
 
     for path in sorted(vault.rglob("*.md")):
         try:
@@ -165,6 +168,8 @@ def collect_files(vault: Path, skip: set):
             # log/ 은 링크 스캔에는 포함해야 하므로 여기서 따로 건진다.
             if parts[0] == "log":
                 link_sources.append(path)
+            elif "sources" in parts[:-1]:
+                link_targets.append(path)
             continue
         if rel.parts[0] == "sources":
             continue
@@ -174,17 +179,52 @@ def collect_files(vault: Path, skip: set):
             continue
         pages.append(path)
 
-    return pages, link_sources
+    for path in sorted(vault.rglob("*")):
+        rel = path.relative_to(vault)
+        if path.suffix == ".md" or not path.is_file() or any(part.startswith(".") for part in rel.parts):
+            continue
+        link_targets.append(path)
+
+    return pages, link_sources, link_targets
 
 
-def build_index(pages, link_sources, vault: Path):
+def name_key(stem: str) -> str:
+    """동명 판정 키. Obsidian 은 대소문자를 가리지 않고 링크를 풀 수 있고, macOS 는 한글 파일명을
+    NFD 로 저장하기도 하므로 NFC 로 맞추고 casefold 한다."""
+    return unicodedata.normalize("NFC", stem).casefold()
+
+
+def collect_name_only(vault: Path, pages) -> list:
+    """동명 비교에만 쓰는 파일: sources/ · inbox 등 검사 제외 폴더의 .md.
+
+    Obsidian 은 [[이름]] 을 vault 전역에서 풀기 때문에 위키 페이지 이름이 이 파일들과 겹쳐도 링크가 엇갈린다.
+    log/ 는 프로젝트마다 decisions.md 등이 있고 전체 경로로 링크하는 구조라 뺀다. 진입점(_MOC 등)도 뺀다.
+    """
+    page_set = set(pages)
+    others = []
+    for path in sorted(vault.rglob("*.md")):
+        rel = path.relative_to(vault)
+        if path in page_set or path.stem in ENTRY_POINT_STEMS:
+            continue
+        if any(part.startswith(".") for part in rel.parts) or rel.parts[0] == "log" or "log" in rel.parts[:-1]:
+            continue
+        others.append(path)
+    return others
+
+
+def build_index(pages, link_sources, link_targets, vault: Path):
     """Obsidian 링크 해석용 인덱스. basename 과 상대경로 둘 다로 찾을 수 있게 한다."""
     by_stem: dict = {}
     by_relpath: dict = {}
-    for path in set(pages) | set(link_sources):
+    for path in set(pages) | set(link_sources) | set(link_targets):
         rel = path.relative_to(vault)
-        by_stem.setdefault(path.stem, []).append(rel)
-        by_relpath[str(rel.with_suffix("")).replace(os.sep, "/")] = rel
+        # Obsidian 은 .md 는 확장자 없이, 첨부는 확장자까지 붙인 이름으로 링크한다.
+        if path.suffix == ".md":
+            by_stem.setdefault(path.stem, []).append(rel)
+            by_relpath[str(rel.with_suffix("")).replace(os.sep, "/")] = rel
+        else:
+            by_stem.setdefault(path.name, []).append(rel)
+            by_relpath[str(rel).replace(os.sep, "/")] = rel
     return by_stem, by_relpath
 
 
@@ -307,13 +347,10 @@ def check_stale(pages, vault: Path, meta: dict, issues: list):
         )
 
 
-def check_schema(pages, vault: Path, meta: dict, issues: list):
+def check_schema(pages, vault: Path, meta: dict, issues: list, name_only=()):
     """축 5. frontmatter / 타입 / Takeaway callout / 관련 페이지 / 동명 파일."""
-    stems: dict = {}
-
     for path in pages:
         rel = relpath(path, vault)
-        stems.setdefault(path.stem, []).append(rel)
         info = meta.get(rel, {})
 
         def add(severity, kind, detail):
@@ -348,19 +385,29 @@ def check_schema(pages, vault: Path, meta: dict, issues: list):
         if not info.get("has_related"):
             add("I", "no-related", "'관련 페이지' 섹션 없음 (교차참조 최소 1개 권장)")
 
-    for stem, paths in sorted(stems.items()):
-        if len(paths) > 1:
-            for rel in paths:
-                issues.append(
-                    {
-                        "axis": "schema",
-                        "type": "duplicate-filename",
-                        "severity": "S",
-                        "path": rel,
-                        "detail": "동명 파일 %d개 — Obsidian 링크 [[%s]] 가 어디로 갈지 보장되지 않음: %s"
-                        % (len(paths), stem, ", ".join(paths)),
-                    }
-                )
+    # 동명 파일: 위키 페이지끼리 + 위키 페이지와 sources·inbox 사이. 대소문자·한글 정규화 차이는 같은 이름으로 본다.
+    # 위키 페이지가 하나도 없는 묶음(sources·inbox 끼리)은 고칠 수 있는 쪽이 없으므로 보고하지 않는다.
+    groups: dict = {}
+    page_set = set(pages)
+    for path in list(pages) + list(name_only):
+        groups.setdefault(name_key(path.stem), []).append(path)
+    for key, paths in sorted(groups.items()):
+        page_members = [p for p in paths if p in page_set]
+        if len(paths) < 2 or not page_members:
+            continue
+        rels = [relpath(p, vault) for p in paths]
+        variant = "" if len({p.stem for p in paths}) == 1 else " (대소문자·표기만 다름)"
+        for path in page_members:
+            issues.append(
+                {
+                    "axis": "schema",
+                    "type": "duplicate-filename",
+                    "severity": "S",
+                    "path": relpath(path, vault),
+                    "detail": "동명 파일 %d개%s — Obsidian 링크 [[%s]] 가 어디로 갈지 보장되지 않음: %s"
+                    % (len(paths), variant, path.stem, ", ".join(rels)),
+                }
+            )
 
 
 def load_meta(pages, vault: Path) -> dict:
@@ -449,15 +496,15 @@ def main() -> None:
     vault = vault.resolve()
 
     skip = excluded_dirs()
-    pages, link_sources = collect_files(vault, skip)
+    pages, link_sources, link_targets = collect_files(vault, skip)
     meta = load_meta(pages, vault)
-    by_stem, by_relpath = build_index(pages, link_sources, vault)
+    by_stem, by_relpath = build_index(pages, link_sources, link_targets, vault)
 
     issues: list = []
     check_orphans(pages, link_sources, vault, meta, issues)
     check_broken_links(link_sources, by_stem, by_relpath, vault, issues)
     check_stale(pages, vault, meta, issues)
-    check_schema(pages, vault, meta, issues)
+    check_schema(pages, vault, meta, issues, collect_name_only(vault, pages))
 
     counts = summarize(issues)
 

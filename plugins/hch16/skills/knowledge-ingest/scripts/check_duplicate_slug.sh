@@ -14,17 +14,25 @@ fi
 # .md 를 붙여서 넘겨도 동작하게 정규화한다.
 slug="${slug%.md}"
 
+# 대소문자와 한글 정규화(NFC/NFD) 차이는 같은 이름으로 본다.
+# Obsidian 은 대소문자를 가리지 않고 링크를 풀 수 있어, 'ABC.md' 와 'abc.md' 도 링크가 엇갈린다.
 found="$(
-  find "$VAULT_ROOT" -type f -name "${slug}.md" \
-    -not -path "*/.git/*" \
-    -not -path "*/.obsidian/*" \
-    -not -path "*/.trash/*" 2>/dev/null || true
+  python3 -c '
+import os, sys, unicodedata
+root, slug = sys.argv[1], sys.argv[2]
+key = unicodedata.normalize("NFC", slug).casefold()
+for d, dirs, files in os.walk(root):
+    dirs[:] = [x for x in dirs if x not in (".git", ".obsidian", ".trash")]
+    for f in files:
+        if f.endswith(".md") and unicodedata.normalize("NFC", f[:-3]).casefold() == key:
+            print(os.path.join(d, f))
+' "$VAULT_ROOT" "$slug"
 )"
 
 if [ -n "$found" ]; then
-  echo "중복: '${slug}.md' 가 이미 존재합니다. 다른 이름을 쓰거나 기존 페이지를 갱신하세요."
+  echo "중복: '${slug}.md' 와 같은 이름(대소문자·표기 차이 포함)이 이미 존재합니다. 다른 이름을 쓰거나 기존 페이지를 갱신하세요."
   echo "$found"
   exit 2
 fi
 
-echo "OK: '${slug}.md' 는 vault 전역에서 중복되지 않습니다."
+echo "OK: '${slug}.md' 는 vault 전역에서 중복되지 않습니다 (대소문자·표기 차이 포함)."

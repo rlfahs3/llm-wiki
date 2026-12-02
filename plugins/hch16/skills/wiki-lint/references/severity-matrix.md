@@ -93,7 +93,7 @@
 | 날짜 형식 오류 | `created`/`updated` 가 `YYYY-MM-DD` 아님 | W |
 | Takeaway 누락 | `> [!important] 핵심 Takeaway (...)` callout 없음 | W |
 | 관련 페이지 누락 | `## 관련 페이지` 섹션 없음 | I |
-| 동명 파일 | 같은 basename 이 2개 이상 | S |
+| 동명 파일 | 위키 페이지의 basename 이 다른 위키 페이지·sources·inbox 파일과 같다 (대소문자·NFC/NFD 차이 무시, log/ 와 _MOC 등 진입점 제외) | S |
 
 `tags`/`source` 를 W 로 둔 이유: 없어도 문서를 읽는 데 지장이 없다.
 `type`/`created`/`updated` 는 다른 축(stale, 고아)의 판정 근거라서 없으면 검진 자체가 불가능하다 → S.

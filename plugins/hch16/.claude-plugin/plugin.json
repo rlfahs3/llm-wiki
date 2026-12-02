@@ -1,7 +1,7 @@
 {
   "name": "hch16",
   "description": "개인 지식 위키(Obsidian vault)를 sources/log/wiki 3계층 스키마로 운영·강제하는 스킬 모음. /hch16:init 으로 부트스트랩하고, /hch16:knowledge-ingest 로 자료를 적재하고, /hch16:ship 으로 배포를 위키에 동기화하고, /hch16:wiki-lint 로 건강검진한다.",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "author": {
     "name": "hch16"
   },
